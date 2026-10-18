@@ -42,6 +42,12 @@ All audio streams directly from these public archives:
 
 All are public domain or freely licensed for ministry use.
 
+### Adding a recording from a phone (Admin)
+
+About (ⓘ) → **Admin** at the bottom, or open `…/Hymns/#admin`. Enter the passcode once, choose an mp3, type the title and singer, and tap **Upload**. The song is saved to the `telegram/` folder and shows under IFB Specials, marked new.
+
+Uploads go through the `hymns-upload` Cloudflare Worker in `cloudflare-worker/upload.js`. Its setup steps (R2 binding, passcode secret, allowed origin, address) are at the top of that file. The app sends uploads to `UPLOAD_URL` in `index.html`. Set it to `''` to switch uploads off.
+
 ### Checking before a push
 
 ```

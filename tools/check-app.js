@@ -6,8 +6,9 @@
 // Checks every inline script parses, then opens the app in a phone-sized
 // Chromium with the network faked (the song listings and the audio), and
 // walks the everyday journeys: playing a song, resuming the last song,
-// Back closing sheets, a song that won't load, removing a download, and
-// Psalms/Specials keeping their ids when new files are uploaded.
+// Back closing sheets, a song that won't load, removing a download,
+// Psalms/Specials keeping their ids when new files are uploaded, and the
+// Admin page uploading a recording (with the upload Worker faked).
 //
 // Needs Playwright (npm i -g playwright) and its Chromium.
 
@@ -78,13 +79,20 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': type }); res.end(fs.readFileSync(f));
 });
 
-async function newPage(browser, { seed = {}, psalmFiles = PSALM_FILES, badAudio = null, query = '' } = {}) {
+async function newPage(browser, { seed = {}, psalmFiles = PSALM_FILES, tgFiles = TG_FILES, badAudio = null, query = '', upload = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   await ctx.route('**/*', route => {
     const url = route.request().url();
     if (url.startsWith('http://localhost')) return route.continue();
+    if (url.startsWith('https://upload.fbckjv.app/')) {
+      const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'POST, PUT, OPTIONS' };
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      if (!upload) return route.abort();
+      const [status, body] = upload(route.request());
+      return route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+    }
     if (url.includes('telegram-list.fbckjv.app')) {
-      const files = url.includes('prefix=Psalms') ? psalmFiles : TG_FILES;
+      const files = url.includes('prefix=Psalms') ? psalmFiles : tgFiles;
       return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ files: files.map(filename => ({ filename })) }) });
     }
     if (/\.(mp3|m4a|wav|ogg)(\?|$)/i.test(url)) {
@@ -278,6 +286,93 @@ const isOpen = (page, id) => page.$eval(id, el => el.classList.contains('open'))
   if (SHOTS) {
     await page.click('#theme-btn');
     await page.screenshot({ path: path.join(require('os').tmpdir(), 'hymns-light.png') });
+  }
+  await page.context().close();
+
+  // ── Admin: upload a recording ──
+  console.log('Admin upload');
+  page = await newPage(browser);
+  ok(await page.evaluate(() => document.getElementById('admin-open').getBoundingClientRect().top >= innerHeight && !document.getElementById('admin-panel').classList.contains('open')), 'Admin is not on the main screen');
+  const trips = await page.evaluate(() => [
+    ['Amazing Grace', 'Smith Family'], ['Amazing Grace', 'Bob Jones'], ['It Is Well', ''],
+    ['The Choir Song', 'Harvest Choir'], ['Wait…  on the Lord?', ' Jane  Doe '],
+  ].map(([t, s]) => { const b = buildUploadFilename(t, s, 'mp3'); const r = tgTitleFromFilename(b.filename || ''); return [b.filename, r.title === b.title && r.artist === b.singer && !b.error]; }));
+  ok(trips.every(([, good]) => good), 'built file names read back as the title and singer typed (' + trips.map(t => t[0]).join(' | ') + ')');
+  ok(trips[0][0] === 'Amazing Grace - Smith Family.mp3', 'a group goes after the title: Amazing Grace - Smith Family.mp3');
+  ok(await page.evaluate(() => buildUploadFilename('1. Amazing Grace', '', 'mp3').error === 'roundTrip'), 'a title the app would read differently is refused before uploading');
+  await page.context().close();
+
+  page = await newPage(browser, { query: '#admin' });
+  ok(await isOpen(page, '#admin-panel'), '#admin opens the Admin page');
+  ok(await page.isVisible('#admin-pass') && !(await page.isVisible('#admin-song-title')), 'and asks for the passcode first');
+  await page.evaluate(() => history.back()); await page.waitForTimeout(300);
+  ok(!(await isOpen(page, '#admin-panel')) && page.url().startsWith('http://localhost:8766/Hymns/'), 'Back closes it and stays in the app');
+  await page.click('#info-btn'); await page.waitForTimeout(200);
+  await page.click('#admin-open'); await page.waitForTimeout(400);
+  ok(await isOpen(page, '#admin-panel') && !(await isOpen(page, '#info-panel')), 'About → Admin opens it too');
+  await page.evaluate(() => history.back()); await page.waitForTimeout(300);
+  ok(!(await isOpen(page, '#admin-panel')), 'and Back closes it');
+  await page.context().close();
+
+  // A faked upload Worker: passcode "right", stores into tgFiles
+  const live = TG_FILES.slice(), uploads = [];
+  const fakeWorker = req => {
+    if (req.headers()['authorization'] !== 'Bearer right') return [401, { error: 'passcode' }];
+    const u = new URL(req.url());
+    if (u.pathname === '/check') { const f = (req.postDataJSON() || {}).filename; return [200, { exists: !!f && live.includes(f) }]; }
+    const f = u.searchParams.get('filename');
+    if (live.includes(f) && u.searchParams.get('replace') !== '1') return [409, { error: 'exists' }];
+    uploads.push({ f, type: req.headers()['content-type'] }); if (!live.includes(f)) live.push(f);
+    return [200, { ok: true, url: 'https://audio.fbckjv.app/telegram/' + f }];
+  };
+  page = await newPage(browser, { query: '#admin', tgFiles: live, upload: fakeWorker });
+  await page.fill('#admin-pass', 'wrong'); await page.click('#admin-pass-go'); await page.waitForTimeout(300);
+  ok((await page.textContent('#admin-pass-msg')) === 'That passcode didn’t work', 'a wrong passcode says "That passcode didn’t work"');
+  await page.fill('#admin-pass', 'right'); await page.click('#admin-pass-go'); await page.waitForTimeout(300);
+  ok(await page.isVisible('#admin-song-title') && !(await page.isVisible('#admin-pass')), 'the right passcode shows the form (and only the form)');
+  await page.setInputFiles('#admin-file', { name: 'notes.pdf', mimeType: 'application/pdf', buffer: Buffer.from('x') });
+  ok((await page.textContent('#admin-msg')) === 'Choose an mp3 or m4a file', 'a file that isn’t audio says so');
+  await page.setInputFiles('#admin-file', { name: 'Amazing Grace - Smith Family.mp3', mimeType: 'audio/mpeg', buffer: WAV });
+  ok(await page.inputValue('#admin-song-title') === 'Amazing Grace' && await page.inputValue('#admin-singer') === 'Smith Family', 'title and singer filled in from a clean file name');
+  ok(/It will appear as: Amazing Grace — Smith Family/.test(await page.textContent('#admin-preview')), 'the preview shows how it will appear');
+  await page.click('#admin-upload');
+  await page.waitForFunction(() => !document.getElementById('admin-play').hidden, null, { timeout: 5000 }).catch(() => {});
+  ok(uploads.length === 1 && uploads[0].f === 'Amazing Grace - Smith Family.mp3' && uploads[0].type === 'audio/mpeg', 'Upload sends the file under the built name');
+  ok(/Uploaded/.test(await page.textContent('#admin-msg')), 'and says it was uploaded');
+  ok(await page.evaluate(() => HYMNS.some(h => h.title === 'Amazing Grace' && h.artist === 'Smith Family' && h.source === 'telegram' && h.tags.includes('new'))), 'the new song is in the list right away');
+  await page.click('#admin-play'); await page.waitForTimeout(600);
+  ok(await page.evaluate(() => currentHymn && currentHymn.artist === 'Smith Family' && activeSource === 'telegram'), '“Play it” plays it from IFB Specials');
+  ok(!(await isOpen(page, '#admin-panel')) && await isOpen(page, '#now-playing-panel'), 'with the full player open');
+  await page.evaluate(() => history.back()); await page.waitForTimeout(300);
+  ok(!(await isOpen(page, '#now-playing-panel')) && page.url().startsWith('http://localhost:8766/Hymns/'), 'and Back still behaves');
+
+  // The same name again asks before replacing; "Keep it" sends nothing
+  await page.evaluate(() => openAdmin()); await page.waitForTimeout(300);
+  await page.setInputFiles('#admin-file', { name: 'Amazing Grace - Smith Family.mp3', mimeType: 'audio/mpeg', buffer: WAV });
+  await page.click('#admin-upload'); await page.waitForTimeout(400);
+  ok(await isOpen(page, '#confirm-panel') && /already there\. Replace it\?/.test(await page.textContent('#confirm-msg')), 'an existing name asks “Replace it?” in the app’s own sheet');
+  await page.click('#confirm-cancel'); await page.waitForTimeout(400);
+  ok(uploads.length === 1 && await isOpen(page, '#admin-panel'), '“Keep it” uploads nothing and stays on the Admin page');
+  await page.click('#admin-upload'); await page.waitForTimeout(400);
+  await page.click('#confirm-ok');
+  await page.waitForFunction(() => !document.getElementById('admin-play').hidden, null, { timeout: 5000 }).catch(() => {});
+  ok(uploads.length === 2, '“Replace” replaces it');
+
+  // Too large, and a passcode changed on the Worker
+  await page.evaluate(() => {
+    const dt = new DataTransfer(); const f = new File(['x'], 'Big.mp3', { type: 'audio/mpeg' });
+    Object.defineProperty(f, 'size', { value: 96 * 1024 * 1024 }); dt.items.add(f);
+    const inp = document.getElementById('admin-file'); inp.files = dt.files; inp.dispatchEvent(new Event('change'));
+  });
+  ok((await page.textContent('#admin-msg')) === 'This file is larger than 95 MB', 'a file over 95 MB says so');
+  await page.evaluate(() => localStorage.setItem('sh_admin_pass_v1', 'old'));
+  await page.setInputFiles('#admin-file', { name: 'Victory - Test Quartet.mp3', mimeType: 'audio/mpeg', buffer: WAV });
+  await page.click('#admin-upload'); await page.waitForTimeout(400);
+  ok(uploads.length === 2 && (await page.textContent('#admin-pass-msg')) === 'That passcode didn’t work', 'a 401 shows the passcode message and asks again');
+  ok(page.errors.length === 0, 'no script errors' + (page.errors.length ? ': ' + page.errors.join('; ') : ''));
+  if (SHOTS) {
+    await page.fill('#admin-pass', 'right'); await page.click('#admin-pass-go'); await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(require('os').tmpdir(), 'hymns-admin.png') });
   }
   await page.context().close();
 
