@@ -47,3 +47,13 @@ Companion to the KJV Bible app at fbckjv.app/KJVBible/.
 2. Raise `CACHE_NAME`.
 3. Try it on a phone-sized screen in day and night mode.
 4. If you touched `HYMNS`, ids, `?song=`/`?psalm=`, or what's read from the Bible app: check the Bible app's side too.
+
+## Chris's standing rules
+1. **Never make me splice code.** In Claude Code, edit the files in place yourself. When I have to paste code somewhere by hand (the Apps Script editor, a chat answer), give me the complete updated file. No snippets, no "find X and replace with Y". Hand-splicing causes syntax errors.
+2. **HTML lessons and decks are delivered as a single downloadable `.html` file**, not a hosted link.
+3. **KJV only.** Scripture text is always the King James Version, verbatim. Never paraphrase it, modernize it, or substitute another translation, and never "correct" its spelling or archaic forms.
+4. **No paid services or subscriptions** unless I ask for them. Prefer free tiers: GitHub Pages, Firebase free tier, Cloudflare R2, Google Apps Script.
+5. **Ask before anything destructive or public**: force pushes, deleting files or branches, overwriting a Firebase database, or changing a live domain.
+6. **Smallest change that fully solves it.** Don't refactor, rename, or restyle code I didn't ask about.
+7. **Never commit secrets.** API keys, service-account JSON, and tokens go in local, untracked config.
+8. **Ask before installing any skill or plugin.** When find-skills (or anything else) turns up a skill, show me its source, install count, and what its SKILL.md and any scripts do, then wait for my yes. Never install with `-y` on your own.
