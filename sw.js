@@ -1,11 +1,13 @@
-const CACHE_NAME = 'ifb-hymns-v55';
+const CACHE_NAME = 'ifb-hymns-v56';
 const SHELL = ['/Hymns/','/Hymns/index.html','/Hymns/manifest.json','/Hymns/icons/icon-192.png','/Hymns/icons/icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
+// Only this app's own old shells: the Bible app and Soul Winner keep their
+// offline files on the same fbckjv.app storage, and downloads are kept too.
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE_NAME && k !== 'ifb-hymns-downloads-v1').map(k => caches.delete(k))))
+    caches.keys().then(ks => Promise.all(ks.filter(k => /^ifb-hymns-v\d/.test(k) && k !== CACHE_NAME).map(k => caches.delete(k))))
     .then(() => self.clients.claim())
   );
 });
