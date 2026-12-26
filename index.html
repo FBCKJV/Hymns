@@ -337,6 +337,39 @@ header {
 .confirm-btns { display:flex; gap:10px; }
 .confirm-btns button { flex:1; min-height:48px; border-radius:12px; font-size:15px; font-weight:600; border:1px solid var(--border); background:var(--card); color:var(--text); }
 .confirm-btns #confirm-ok { background:var(--crimson); border-color:var(--crimson); color:#fff; }
+/* Admin sheet (upload a recording; reached from About → Admin or #admin) */
+#admin-panel { position:fixed; inset:0; z-index:400; pointer-events:none; }
+#admin-backdrop { position:absolute; inset:0; background:rgba(0,0,0,.7); opacity:0; transition:opacity .3s; pointer-events:none; }
+#admin-sheet {
+  position:absolute; bottom:0; left:0; right:0; background:var(--surface);
+  border-radius:20px 20px 0 0; border-top:1px solid var(--border); max-height:90vh;
+  overflow-y:auto; transform:translateY(100%); transition:transform .35s cubic-bezier(.4,0,.2,1);
+  padding-bottom:calc(var(--safe-bot) + 20px);
+}
+#admin-panel.open { pointer-events:all; }
+#admin-panel [hidden] { display:none !important; }
+#admin-panel.open #admin-backdrop { opacity:1; pointer-events:all; }
+#admin-panel.open #admin-sheet { transform:translateY(0); }
+.admin-body { padding:16px 20px; display:flex; flex-direction:column; gap:14px; }
+.admin-body label.admin-lbl { font-size:13px; font-weight:600; color:var(--text); display:block; margin-bottom:6px; }
+.admin-body input[type=text], .admin-body input[type=password] {
+  width:100%; min-height:48px; padding:10px 14px; font-size:16px; border-radius:12px;
+  border:1px solid var(--border); background:var(--card); color:var(--text); font-family:inherit;
+}
+.admin-btn { width:100%; min-height:52px; border-radius:12px; font-size:16px; font-weight:600; border:1px solid var(--border); background:var(--card); color:var(--text); }
+.admin-btn.primary { background:var(--gold); border-color:var(--gold); color:#111; }
+.admin-btn:disabled { opacity:.5; }
+.admin-file { position:relative; display:flex; align-items:center; justify-content:center; text-align:center; min-height:64px; border:2px dashed var(--border); border-radius:12px; padding:10px 14px; font-size:15px; color:var(--text); }
+.admin-file input { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer; }
+.admin-hint { font-size:12px; color:var(--text-dim); line-height:1.5; }
+.admin-preview { font-size:14px; color:var(--text); background:var(--card2); border-radius:10px; padding:10px 14px; line-height:1.5; }
+.admin-msg { font-size:14px; line-height:1.5; border-radius:10px; padding:10px 14px; background:rgba(176,48,48,.15); border:1px solid var(--crimson); color:var(--text); }
+.admin-msg.good { background:var(--gold-glow); border-color:var(--gold); }
+.admin-progress { height:10px; border-radius:6px; background:var(--card2); overflow:hidden; }
+.admin-progress div { height:100%; width:0; background:var(--gold); transition:width .2s; }
+.admin-link { background:none; border:none; color:var(--text-dim); font-size:13px; text-decoration:underline; padding:8px 0; align-self:center; }
+.admin-row { padding:14px 20px; display:flex; justify-content:center; }
+.admin-row button { background:none; border:none; color:var(--text-mute); font-size:12px; padding:8px 16px; }
 .info-source { padding:16px 20px; border-bottom:1px solid rgba(31,45,66,.5); }
 .info-source h3 { font-family:'Cinzel',serif; font-size:13px; color:var(--gold); margin-bottom:6px; }
 .info-source p { font-size:12px; color:var(--text-dim); line-height:1.65; }
@@ -916,6 +949,7 @@ header {
       <h3>🎼 Olmstead Baptist Church Hymnal</h3>
       <p>Live congregational singing recordings in the public domain. All 150+ hymns freely reproducible. Hosted at <a href="http://baptistarchive.com" target="_blank">baptistarchive.com</a> and <a href="http://olmsteadbaptistchurch.org/hymnal.htm" target="_blank">olmsteadbaptistchurch.org</a>.</p>
     </div>
+    <div class="admin-row"><button id="admin-open">Admin</button></div>
 
   </div>
 </div>
@@ -929,6 +963,53 @@ header {
     <div class="confirm-btns">
       <button id="confirm-cancel">Keep it</button>
       <button id="confirm-ok">Remove</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADMIN SHEET (upload a recording) -->
+<div id="admin-panel" role="dialog" aria-modal="true" aria-labelledby="admin-title">
+  <div id="admin-backdrop"></div>
+  <div id="admin-sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-header" style="position:relative">
+      <div class="sheet-title" id="admin-title">Add a recording</div>
+      <div class="sheet-sub">It will show under IFB Specials, marked new</div>
+      <button class="close-sheet" id="close-admin" aria-label="Close">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="admin-body" id="admin-pass-step" hidden>
+      <div>
+        <label class="admin-lbl" for="admin-pass">Passcode</label>
+        <input type="password" id="admin-pass" autocomplete="current-password">
+      </div>
+      <div class="admin-hint">Only needed once on this phone.</div>
+      <div class="admin-msg" id="admin-pass-msg" hidden></div>
+      <button class="admin-btn primary" id="admin-pass-go">Continue</button>
+    </div>
+    <div class="admin-body" id="admin-form-step" hidden>
+      <div>
+        <label class="admin-lbl">1. Choose a recording</label>
+        <label class="admin-file"><span id="admin-file-name">Tap to choose an mp3</span><input type="file" id="admin-file" accept="audio/*,.mp3,.m4a,.ogg"></label>
+      </div>
+      <div>
+        <label class="admin-lbl" for="admin-song-title">2. Title</label>
+        <input type="text" id="admin-song-title" autocomplete="off" placeholder="Amazing Grace">
+      </div>
+      <div>
+        <label class="admin-lbl" for="admin-singer">3. Singer or group (optional)</label>
+        <input type="text" id="admin-singer" autocomplete="off" placeholder="Smith Family">
+      </div>
+      <div class="admin-preview" id="admin-preview" hidden></div>
+      <div class="admin-msg" id="admin-msg" hidden></div>
+      <div class="admin-progress" id="admin-progress" hidden><div></div></div>
+      <button class="admin-btn primary" id="admin-upload">Upload</button>
+      <button class="admin-btn" id="admin-play" hidden>Play it</button>
+      <button class="admin-link" id="admin-forget">Forget passcode</button>
+    </div>
+    <div class="admin-body" id="admin-off-step" hidden>
+      <div class="admin-msg">Uploads aren’t set up yet.</div>
     </div>
   </div>
 </div>
@@ -3508,13 +3589,23 @@ window.addEventListener('popstate', function() {
   var top = openSheets.pop();
   if (top) SHEET_CLOSERS[top]();
 });
+// Runs fn once the sheet's Back step has really gone (closeSheet is async when
+// it goes through history), so the next sheet's step isn't the one popped.
+function afterSheetClosed(name, fn) {
+  if (openSheets.indexOf(name) < 0) return fn();
+  window.addEventListener('popstate', function once() {
+    window.removeEventListener('popstate', once);
+    setTimeout(fn, 0);
+  });
+}
 
 // The app's own "are you sure?" sheet. Resolves true only on the red button.
 var _confirmResolve = null, _confirmResult = false;
-function appConfirm(message, okLabel) {
+function appConfirm(message, okLabel, cancelLabel) {
   if (_confirmResolve) _confirmResolve(false);
   document.getElementById('confirm-msg').textContent = message;
   document.getElementById('confirm-ok').textContent = okLabel || 'Remove';
+  document.getElementById('confirm-cancel').textContent = cancelLabel || 'Keep it';
   _confirmResult = false;
   document.getElementById('confirm-panel').classList.add('open');
   sheetOpened('confirm');
@@ -4473,6 +4564,9 @@ function tgKnownFilenames() {
   return known;
 }
 
+// A second half naming one of these is the singer: "Title - Smith Family"
+const TG_PERFORMER_WORDS = /\b(trio|choir|quartet|family|college|singers|band|ensemble|chorale)\b/i;
+
 function tgTitleFromFilename(filename) {
   let name = filename.replace(/\.(mp3|m4a|wav|ogg|opus)$/i, '');
   name = name.replace(/\s*\.\.\.\s*$/, '');
@@ -4486,8 +4580,7 @@ function tgTitleFromFilename(filename) {
     const parts = name.split(' - ');
     const first = parts[0].trim();
     const second = parts.slice(1).join(' - ').trim();
-    const performerWords = /\b(trio|choir|quartet|family|college|singers|band|ensemble|chorale)\b/i;
-    if (performerWords.test(second) && !performerWords.test(first)) {
+    if (TG_PERFORMER_WORDS.test(second) && !TG_PERFORMER_WORDS.test(first)) {
       artist = second;
       name = first;
     } else {
@@ -4557,6 +4650,291 @@ async function loadDynamicTelegramSongs() {
     console.warn('Dynamic Specials load skipped:', err);
   }
 }
+
+
+// -- ADMIN: UPLOAD A RECORDING ------------------------------------------------
+// About → Admin (or …/Hymns/#admin) lets the church's admin add an mp3 to the
+// telegram/ folder through the hymns-upload Worker (cloudflare-worker/upload.js).
+// The file is named so tgTitleFromFilename() reads back exactly the title and
+// singer typed, and the song then shows under IFB Specials like any other upload.
+const UPLOAD_URL = 'https://upload.fbckjv.app/'; // '' = uploads not set up
+const ADMIN_PASS_KEY = 'sh_admin_pass_v1';
+const UPLOAD_MAX_BYTES = 95 * 1024 * 1024;
+const UPLOAD_TYPES = { mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg' };
+const UPLOAD_MSG = {
+  passcode: 'That passcode didn’t work',
+  tooLarge: 'This file is larger than 95 MB',
+  notAudio: 'Choose an mp3 or m4a file',
+  offline: 'No connection — try again when you’re online',
+  unreachable: 'Couldn’t reach the upload service. Uploads may not be set up yet.',
+  notSetUp: 'Uploads aren’t set up yet',
+  tooMany: 'Too many wrong passcodes. Wait 15 minutes, then try again.',
+  roundTrip: 'This title and singer can’t be saved exactly as typed. Try leaving out dashes ( - ) or a number at the start of the title.',
+  tooLong: 'The title and singer are too long. Please shorten them.',
+};
+
+function adminGetPass() { try { return localStorage.getItem(ADMIN_PASS_KEY) || ''; } catch (e) { return ''; } }
+function adminSetPass(v) { try { v ? localStorage.setItem(ADMIN_PASS_KEY, v) : localStorage.removeItem(ADMIN_PASS_KEY); } catch (e) {} }
+
+// Characters a file name can't hold, runs of dots and extra spaces go
+function uploadClean(s) {
+  return String(s || '').replace(/[\/\\:*?"<>|]/g, '').replace(/\.{2,}/g, '').replace(/\s+/g, ' ').trim();
+}
+
+// The file name for a title and singer, or { error } when the app wouldn't read
+// it back the same way. Returns the cleaned title/singer it will show as.
+function buildUploadFilename(title, singer, ext) {
+  title = uploadClean(title); singer = uploadClean(singer);
+  if (!title) return { error: 'noTitle', title: title, singer: singer };
+  let base = title;
+  if (singer) {
+    base = TG_PERFORMER_WORDS.test(singer) && !TG_PERFORMER_WORDS.test(title)
+      ? title + ' - ' + singer
+      : singer + ' - ' + title;
+  }
+  const filename = base + '.' + ext;
+  const back = tgTitleFromFilename(filename);
+  if (back.title !== title || back.artist !== singer) return { error: 'roundTrip', title: title, singer: singer };
+  if (filename.length > 200) return { error: 'tooLong', title: title, singer: singer };
+  return { filename: filename, title: title, singer: singer };
+}
+
+// Extension and Content-Type for a chosen file, or null if it isn't audio we take
+function uploadFileKind(file) {
+  const m = /\.(mp3|m4a|ogg)$/i.exec(file.name || '');
+  let ext = m ? m[1].toLowerCase() : '';
+  if (!ext) {
+    const t = (file.type || '').toLowerCase();
+    ext = t === 'audio/mpeg' || t === 'audio/mp3' ? 'mp3'
+      : /^audio\/(mp4|x-m4a|m4a|aac)$/.test(t) ? 'm4a'
+      : t === 'audio/ogg' ? 'ogg' : '';
+  }
+  if (!ext) return null;
+  const type = /^audio\//i.test(file.type || '') ? file.type : UPLOAD_TYPES[ext];
+  return { ext: ext, type: type };
+}
+
+// Title and singer from a chosen file's own name, only when it looks like one
+// a person wrote (not "AUD-20241003-WA0007" or "recording_12")
+function guessFromFilename(name) {
+  const bare = String(name || '').replace(/\.[a-z0-9]{2,4}$/i, '');
+  if (!/^[\p{L}\p{N} ',.!?&()\-]+$/u.test(bare) || /\d{5,}/.test(bare) || !/\p{L}{3}/u.test(bare)) return null;
+  if (/^(aud|audio|rec|recording|voice|track|new recording|img|vid|ptt)\b/i.test(bare)) return null;
+  const g = tgTitleFromFilename(bare + '.mp3');
+  return g.title ? g : null;
+}
+
+function fmtBytes(n) {
+  return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+}
+
+(function() {
+  const panel = document.getElementById('admin-panel');
+  const $ = id => document.getElementById(id);
+  const fileIn = $('admin-file'), titleIn = $('admin-song-title'), singerIn = $('admin-singer');
+  const msgEl = $('admin-msg'), previewEl = $('admin-preview'), progEl = $('admin-progress');
+  const uploadBtn = $('admin-upload'), playBtnA = $('admin-play');
+  let chosen = null, autoFilled = { title: '', singer: '' }, busy = false, lastUploaded = '';
+
+  function showStep(step) {
+    ['pass', 'form', 'off'].forEach(s => { $('admin-' + s + '-step').hidden = s !== step; });
+  }
+  function say(text, good) {
+    msgEl.hidden = !text; msgEl.textContent = text || ''; msgEl.classList.toggle('good', !!good);
+  }
+  function sayPass(text) { const el = $('admin-pass-msg'); el.hidden = !text; el.textContent = text || ''; }
+  function setBusy(on) {
+    busy = on;
+    [fileIn, titleIn, singerIn, uploadBtn, $('admin-forget')].forEach(el => { el.disabled = on; });
+  }
+  function netError() { return navigator.onLine === false ? UPLOAD_MSG.offline : UPLOAD_MSG.unreachable; }
+
+  function updatePreview() {
+    const kind = chosen ? uploadFileKind(chosen) : null;
+    const b = buildUploadFilename(titleIn.value, singerIn.value, kind ? kind.ext : 'mp3');
+    previewEl.hidden = !b.title;
+    previewEl.textContent = 'It will appear as: ' + b.title + (b.singer ? ' — ' + b.singer : '');
+    return b;
+  }
+
+  function openAdmin() {
+    if (openSheets.indexOf('admin') >= 0) return;
+    if (!UPLOAD_URL) showStep('off');
+    else showStep(adminGetPass() ? 'form' : 'pass');
+    sayPass(''); 
+    if (!busy) { say(''); playBtnA.hidden = true; }
+    panel.classList.add('open');
+    sheetOpened('admin');
+  }
+  window.openAdmin = openAdmin;
+  SHEET_CLOSERS.admin = function() { panel.classList.remove('open'); };
+  $('close-admin').addEventListener('click', () => closeSheet('admin'));
+  $('admin-backdrop').addEventListener('click', () => closeSheet('admin'));
+  $('admin-open').addEventListener('click', () => { closeSheet('info'); afterSheetClosed('info', openAdmin); });
+
+  // Passcode: tested against the Worker before it is kept on this phone
+  function api(path, body) {
+    return fetch(UPLOAD_URL + path, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + (body.pass || adminGetPass()), 'Content-Type': 'application/json' },
+      body: JSON.stringify(body.filename ? { filename: body.filename } : {}),
+    });
+  }
+  $('admin-pass-go').addEventListener('click', async () => {
+    const pass = $('admin-pass').value.trim();
+    if (!pass) { sayPass(UPLOAD_MSG.passcode); return; }
+    $('admin-pass-go').disabled = true; sayPass('');
+    try {
+      const res = await api('check', { pass: pass });
+      if (res.ok) { adminSetPass(pass); $('admin-pass').value = ''; say(''); showStep('form'); }
+      else sayPass(res.status === 429 ? UPLOAD_MSG.tooMany : res.status === 503 ? UPLOAD_MSG.notSetUp : UPLOAD_MSG.passcode);
+    } catch (e) { sayPass(netError()); }
+    $('admin-pass-go').disabled = false;
+  });
+  $('admin-pass').addEventListener('keydown', e => { if (e.key === 'Enter') $('admin-pass-go').click(); });
+  $('admin-forget').addEventListener('click', () => { adminSetPass(''); say(''); showStep('pass'); });
+
+  fileIn.addEventListener('change', () => {
+    chosen = fileIn.files && fileIn.files[0] || null;
+    say(''); playBtnA.hidden = true;
+    $('admin-file-name').textContent = chosen ? chosen.name + ' (' + fmtBytes(chosen.size) + ')' : 'Tap to choose an mp3';
+    if (!chosen) return updatePreview();
+    if (!uploadFileKind(chosen)) say(UPLOAD_MSG.notAudio);
+    else if (chosen.size > UPLOAD_MAX_BYTES) say(UPLOAD_MSG.tooLarge);
+    // Fill in from the file's name, unless the admin has typed their own
+    const g = guessFromFilename(chosen.name);
+    if (!titleIn.value.trim() || titleIn.value === autoFilled.title) {
+      titleIn.value = g ? g.title : '';
+      autoFilled.title = titleIn.value;
+      if (!singerIn.value.trim() || singerIn.value === autoFilled.singer) {
+        singerIn.value = g ? g.artist : '';
+        autoFilled.singer = singerIn.value;
+      }
+    }
+    updatePreview();
+  });
+  titleIn.addEventListener('input', () => { say(''); updatePreview(); });
+  singerIn.addEventListener('input', () => { say(''); updatePreview(); });
+
+  function sendFile(file, kind, filename, replace) {
+    return new Promise(resolve => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', UPLOAD_URL + 'upload?filename=' + encodeURIComponent(filename) + (replace ? '&replace=1' : ''));
+      xhr.setRequestHeader('Authorization', 'Bearer ' + adminGetPass());
+      xhr.setRequestHeader('Content-Type', kind.type);
+      xhr.upload.onprogress = e => {
+        if (e.lengthComputable) progEl.firstElementChild.style.width = Math.round(e.loaded / e.total * 100) + '%';
+      };
+      xhr.onload = () => resolve(xhr.status);
+      xhr.onerror = () => resolve(0);
+      xhr.send(file);
+    });
+  }
+
+  function failMessage(status) {
+    return status === 401 ? UPLOAD_MSG.passcode
+      : status === 413 ? UPLOAD_MSG.tooLarge
+      : status === 415 ? UPLOAD_MSG.notAudio
+      : status === 429 ? UPLOAD_MSG.tooMany
+      : status === 503 ? UPLOAD_MSG.notSetUp
+      : status === 0 ? netError()
+      : 'The upload didn’t go through (error ' + status + '). Please try again.';
+  }
+
+  uploadBtn.addEventListener('click', async () => {
+    if (busy) return;
+    say(''); playBtnA.hidden = true;
+    if (!chosen) { say('Choose a recording first'); return; }
+    const kind = uploadFileKind(chosen);
+    if (!kind) { say(UPLOAD_MSG.notAudio); return; }
+    if (chosen.size > UPLOAD_MAX_BYTES) { say(UPLOAD_MSG.tooLarge); return; }
+    const b = updatePreview();
+    if (b.error === 'noTitle') { say('Type the song’s title'); titleIn.focus(); return; }
+    if (b.error) { say(UPLOAD_MSG[b.error]); return; }
+    if (navigator.onLine === false) { say(UPLOAD_MSG.offline); return; }
+
+    setBusy(true);
+    try {
+      // Already in the app under the same title (and singer)?
+      const same = HYMNS.find(h => lyrNorm(h.title) === lyrNorm(b.title)
+        && (!b.singer || lyrNorm(h.artist || '') === lyrNorm(b.singer)));
+      const isSameFile = tgKnownFilenames().has(b.filename);
+      if (same && !isSameFile) {
+        const who = same.artist ? ' by ' + same.artist : '';
+        if (!(await appConfirm('“' + same.title + '”' + who + ' is already in the app. Upload this one too?', 'Upload', 'Cancel'))) return;
+      }
+      // Already in the folder under this exact name?
+      let replace = false;
+      let res;
+      try { res = await api('check', { filename: b.filename }); } catch (e) { say(netError()); return; }
+      if (!res.ok) {
+        say(failMessage(res.status));
+        if (res.status === 401) { adminSetPass(''); showStep('pass'); sayPass(UPLOAD_MSG.passcode); }
+        return;
+      }
+      if ((await res.json()).exists) {
+        if (!(await appConfirm('A recording with this name is already there. Replace it?', 'Replace', 'Keep it'))) return;
+        replace = true;
+      }
+
+      progEl.hidden = false; progEl.firstElementChild.style.width = '0%';
+      let status = await sendFile(chosen, kind, b.filename, replace);
+      if (status === 409 && await appConfirm('A recording with this name is already there. Replace it?', 'Replace', 'Keep it')) {
+        progEl.firstElementChild.style.width = '0%';
+        status = await sendFile(chosen, kind, b.filename, true);
+      }
+      progEl.hidden = true;
+      if (status === 409) return;
+      if (status !== 200) {
+        say(failMessage(status));
+        if (status === 401) { adminSetPass(''); showStep('pass'); sayPass(UPLOAD_MSG.passcode); }
+        return;
+      }
+
+      // Show it on this phone now, not after the 5-minute listing cache
+      try { localStorage.removeItem(TG_CACHE_KEY); } catch (e) {}
+      await loadDynamicTelegramSongs();
+      const url = TGM + encodeURIComponent(b.filename);
+      if (!HYMNS.some(h => h.url === url)) { // the listing hasn't caught up yet
+        HYMNS.push({ id: fileSongId('tg-', b.filename), title: b.title, source: 'telegram', artist: b.singer, url: url, tags: ['new'] });
+        HYMNS.sort((x, y) => x.title.localeCompare(y.title, undefined, { numeric: true, sensitivity: 'base' }));
+        render();
+      }
+      lastUploaded = url;
+      say('Uploaded. It’s under IFB Specials.', true);
+      playBtnA.hidden = false;
+      fileIn.value = ''; chosen = null; titleIn.value = ''; singerIn.value = '';
+      autoFilled = { title: '', singer: '' };
+      $('admin-file-name').textContent = 'Tap to choose an mp3';
+      previewEl.hidden = true;
+    } finally {
+      progEl.hidden = true;
+      setBusy(false);
+    }
+  });
+
+  playBtnA.addEventListener('click', () => {
+    const url = lastUploaded;
+    closeSheet('admin');
+    afterSheetClosed('admin', () => {
+      activeSource = 'telegram';
+      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.src === 'telegram'));
+      searchQuery = ''; searchEl.value = '';
+      render();
+      const idx = filteredList.findIndex(h => h.url === url);
+      if (idx >= 0) { loadAndPlay(idx); openNowPlaying(); }
+    });
+  });
+
+  // …/Hymns/#admin opens it (the address is cleaned so Back stays in the app)
+  function fromHash() {
+    if (location.hash !== '#admin') return;
+    try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {}
+    openAdmin();
+  }
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+})();
 
 // ── DYNAMIC SUNG PSALMS LOADER ──────────────────────────────────────────────
 // Fetches the live file listing from the Psalms/ folder on R2 via the same
