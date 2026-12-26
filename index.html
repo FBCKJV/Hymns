@@ -4657,7 +4657,7 @@ async function loadDynamicTelegramSongs() {
 // telegram/ folder through the hymns-upload Worker (cloudflare-worker/upload.js).
 // The file is named so tgTitleFromFilename() reads back exactly the title and
 // singer typed, and the song then shows under IFB Specials like any other upload.
-const UPLOAD_URL = 'https://upload.fbckjv.app/'; // '' = uploads not set up
+const UPLOAD_URL = 'https://hymns-upload.coondawg68.workers.dev/'; // '' = uploads not set up
 const ADMIN_PASS_KEY = 'sh_admin_pass_v1';
 const UPLOAD_MAX_BYTES = 95 * 1024 * 1024;
 const UPLOAD_TYPES = { mp3: 'audio/mpeg', m4a: 'audio/mp4', ogg: 'audio/ogg' };

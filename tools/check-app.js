@@ -84,7 +84,7 @@ async function newPage(browser, { seed = {}, psalmFiles = PSALM_FILES, tgFiles =
   await ctx.route('**/*', route => {
     const url = route.request().url();
     if (url.startsWith('http://localhost')) return route.continue();
-    if (url.startsWith('https://upload.fbckjv.app/')) {
+    if (url.startsWith('https://hymns-upload.coondawg68.workers.dev/')) {
       const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'POST, PUT, OPTIONS' };
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       if (!upload) return route.abort();

@@ -22,9 +22,9 @@
 //        ALLOW_ORIGIN     type Text    — https://fbckjv.app
 //                         (the address the app is opened from; several may be
 //                         given, separated by commas)
-//   5. Settings → Domains & Routes → Add → Custom domain → upload.fbckjv.app
-//      (or use the *.workers.dev address and tell Claude, so UPLOAD_URL in
-//      index.html matches).
+//   5. The app uses the Worker's own *.workers.dev address (UPLOAD_URL in
+//      index.html). To use a custom domain instead, add it under Settings →
+//      Domains & Routes and change UPLOAD_URL to match.
 //   6. Open the app → About → Admin → enter the passcode → upload a short test
 //      mp3 → check it plays under IFB Specials → delete the test file in R2.
 //
