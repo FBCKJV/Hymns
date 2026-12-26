@@ -356,6 +356,9 @@ header {
   width:100%; min-height:48px; padding:10px 14px; font-size:16px; border-radius:12px;
   border:1px solid var(--border); background:var(--card); color:var(--text); font-family:inherit;
 }
+/* Dots, but not type=password: that makes Chrome take the page for a sign-in
+   form and offer Google logins on the Search box */
+#admin-pass { -webkit-text-security:disc; }
 .admin-btn { width:100%; min-height:52px; border-radius:12px; font-size:16px; font-weight:600; border:1px solid var(--border); background:var(--card); color:var(--text); }
 .admin-btn.primary { background:var(--gold); border-color:var(--gold); color:#111; }
 .admin-btn:disabled { opacity:.5; }
@@ -982,7 +985,7 @@ header {
     <div class="admin-body" id="admin-pass-step" hidden>
       <div>
         <label class="admin-lbl" for="admin-pass">Passcode</label>
-        <input type="password" id="admin-pass" autocomplete="current-password">
+        <input type="text" id="admin-pass" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
       </div>
       <div class="admin-hint">Only needed once on this phone.</div>
       <div class="admin-msg" id="admin-pass-msg" hidden></div>
@@ -4899,6 +4902,13 @@ function fmtBytes(n) {
         HYMNS.push({ id: fileSongId('tg-', b.filename), title: b.title, source: 'telegram', artist: b.singer, url: url, tags: ['new'] });
         HYMNS.sort((x, y) => x.title.localeCompare(y.title, undefined, { numeric: true, sensitivity: 'base' }));
         render();
+        // Keep it in the saved listing too, or reopening the app in the next few
+        // minutes would read that older listing and the song would be missing
+        try {
+          const c = JSON.parse(localStorage.getItem(TG_CACHE_KEY));
+          c.data.files.push({ filename: b.filename });
+          localStorage.setItem(TG_CACHE_KEY, JSON.stringify(c));
+        } catch (e) {}
       }
       lastUploaded = url;
       say('Uploaded. It’s under IFB Specials.', true);

@@ -376,6 +376,21 @@ const isOpen = (page, id) => page.$eval(id, el => el.classList.contains('open'))
   }
   await page.context().close();
 
+  // The listing can run up to 5 minutes behind an upload
+  const late = [];
+  page = await newPage(browser, { query: '#admin', seed: { sh_admin_pass_v1: 'right' }, upload: req => {
+    const u = new URL(req.url());
+    if (u.pathname === '/check') return [200, { exists: false }];
+    late.push(u.searchParams.get('filename')); return [200, { ok: true }];
+  } });
+  ok(await page.evaluate(() => !document.querySelector('input[type=password]')), 'no password box, so phones don’t offer a login on Search');
+  await page.setInputFiles('#admin-file', { name: 'Late Song - Smith Family.mp3', mimeType: 'audio/mpeg', buffer: WAV });
+  await page.click('#admin-upload');
+  await page.waitForFunction(() => !document.getElementById('admin-play').hidden, null, { timeout: 5000 }).catch(() => {});
+  await page.reload(); await page.waitForTimeout(700);
+  ok(late.length === 1 && await page.evaluate(() => HYMNS.filter(h => h.title === 'Late Song').length === 1), 'an upload the listing doesn’t show yet is still there after reopening');
+  await page.context().close();
+
   await browser.close();
   server.close();
   console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
